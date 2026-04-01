@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>የየካ ፅዳት ሪፖርት ማድረጊያ</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-pink: #FF1493; /* Deep Pink */
+            --light-pink: #FFB6C1;
+            --white: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #fff0f5;
+            margin: 0;
+            padding: 0;
+            direction: ltr;
+        }
+        .header {
+            background-color: var(--primary-pink);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .container {
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 20px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .section { display: none; }
+        .active { display: block; }
+        
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: var(--primary-pink);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        button:hover { background-color: #db127d; }
+        .qr-placeholder {
+            text-align: center;
+            padding: 20px;
+            border: 2px dashed var(--primary-pink);
+            margin: 10px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th { background-color: var(--primary-pink); color: white; }
+        .status-btn { width: auto; padding: 5px 10px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>የየካ ክፍለ ከተማ ፅዳት አስተዳደር</h1>
+    <p>የቆሻሻ ይነሳልኝ ሪፖርት ማድረጊያ</p>
+</div>
+
+<div class="container">
+    <div id="landing" class="section active">
+        <h2>እንኳን ደህና መጡ</h2>
+        <div class="qr-placeholder">
+            <p>[ QR Code ቦታ ]</p>
+            <p>ነዋሪዎች ይህንን ስካን በማድረግ ሪፖርት ያቅርቡ</p>
+        </div>
+        <button onclick="showSection('resident')">ሪፖርት ለማቅረብ (ነዋሪ)</button>
+        <hr>
+        <input type="password" id="adminPass" placeholder="የአስተዳደር መግቢያ ኮድ (1111)">
+        <button onclick="login('admin')">እንደ አስተዳደር ግባ</button>
+        <input type="password" id="creatorPass" placeholder="የፈጣሪ መግቢያ ኮድ (2222)">
+        <button onclick="login('creator')">እንደ ፈጣሪ ግባ</button>
+    </div>
+
+    <div id="resident" class="section">
+        <button onclick="showSection('landing')">ወደ ኋላ ተመለስ</button>
+        <h2>የቆሻሻ ሪፖርት ማቅረቢያ</h2>
+        <input type="text" id="resName" placeholder="ሙሉ ስም">
+        <input type="tel" id="resPhone" placeholder="ስልክ ቁጥር">
+        <select id="wasteType">
+            <option value="ቤት ውስጥ ቆሻሻ">ቤት ውስጥ ቆሻሻ</option>
+            <option value="የንግድ ቤት ቆሻሻ">የንግድ ቤት ቆሻሻ</option>
+            <option value="ግንባታ ቆሻሻ">የግንባታ ቆሻሻ</option>
+        </select>
+        <p id="geoStatus">GPS: አልተገኘም...</p>
+        <button onclick="getLocation()">የቆሻሻውን ቦታ (GPS) አግኝ</button>
+        <label>የቆሻሻው ፎቶ (ከጋለሪ/ካሜራ):</label>
+        <input type="file" id="wastePhoto" accept="image/*">
+        <button onclick="submitReport()">ሪፖርት ላክ</button>
+    </div>
+
+    <div id="admin" class="section">
+        <button onclick="showSection('landing')">ውጣ</button>
+        <h2>የአስተዳደር ገፅ</h2>
+        <button onclick="exportToExcel()">ሪፖርቱን በExcel አውርድ</button>
+        <canvas id="reportChart" width="400" height="200"></canvas>
+        <div id="reportTableContainer">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ስም</th>
+                        <th>ስልክ</th>
+                        <th>አይነት</th>
+                        <th>ሁኔታ</th>
+                        <th>ተግባር</th>
+                    </tr>
+                </thead>
+                <tbody id="reportData"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="creator" class="section">
+        <button onclick="showSection('landing')">ውጣ</button>
+        <h2>የፈጣሪ (Developer) ገፅ</h2>
+        <p>የአስተዳደር ተግባራት እዚህም ይገኛሉ:</p>
+        <button onclick="exportToExcel()">ኤክስኤል አውርድ</button>
+        <div style="background: #f9f9f9; padding: 15px; border-radius: 10px;">
+            <h3>የይለፍ ቃል መቀየሪያ</h3>
+            <input type="text" placeholder="አዲስ የአስተዳደር ኮድ">
+            <input type="text" placeholder="አዲስ የፈጣሪ ኮድ">
+            <button onclick="alert('ኮዱ ተቀይሯል!')">ኮድ ቀይር</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let reports = [];
+    let myChart;
+
+    function showSection(id) {
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if(id === 'admin' || id === 'creator') {
+            updateTable();
+            updateChart();
+        }
+    }
+
+    function login(type) {
+        const adminP = document.getElementById('adminPass').value;
+        const creatorP = document.getElementById('creatorPass').value;
+        if(type === 'admin' && adminP === '1111') showSection('admin');
+        else if(type === 'creator' && creatorP === '2222') showSection('creator');
+        else alert('የተሳሳተ ኮድ ነው!');
+    }
+
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(pos => {
+                document.getElementById('geoStatus').innerText = `GPS: Lat ${pos.coords.latitude.toFixed(4)}, Long ${pos.coords.longitude.toFixed(4)}`;
+            });
+        }
+    }
+
+    function submitReport() {
+        const name = document.getElementById('resName').value;
+        const type = document.getElementById('wasteType').value;
+        if(!name) return alert('እባክዎ ስም ያስገቡ');
+
+        const newReport = {
+            name: name,
+            phone: document.getElementById('resPhone').value,
+            type: type,
+            status: 'አዲስ'
+        };
+        reports.push(newReport);
+        
+        // Notification Sound (Whistle/Notification)
+        const audio = new Audio('https://www.soundjay.com/buttons/sounds/button-3.mp3');
+        audio.play();
+
+        alert('ሪፖርቱ በትክክል ተልኳል!');
+        showSection('landing');
+    }
+
+    function updateTable() {
+        const tbody = document.getElementById('reportData');
+        tbody.innerHTML = '';
+        reports.forEach((r, index) => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${r.name}</td>
+                    <td>${r.phone}</td>
+                    <td>${r.type}</td>
+                    <td><strong>${r.status}</strong></td>
+                    <td>
+                        <button class="status-btn" onclick="changeStatus(${index}, 'በሂደት ላይ')">በሂደት</button>
+                        <button class="status-btn" onclick="changeStatus(${index}, 'የተፈታ')">ተፈታ</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    function changeStatus(index, newStatus) {
+        reports[index].status = newStatus;
+        updateTable();
+        updateChart();
+    }
+
+    function updateChart() {
+        const ctx = document.getElementById('reportChart').getContext('2d');
+        const counts = { 'አዲስ': 0, 'በሂደት ላይ': 0, 'የተፈታ': 0 };
+        reports.forEach(r => counts[r.status]++);
+
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(counts),
+                datasets: [{
+                    label: 'የሪፖርቶች ሁኔታ',
+                    data: Object.values(counts),
+                    backgroundColor: ['#FF1493', '#FFB6C1', '#4CAF50']
+                }]
+            }
+        });
+    }
+
+    function exportToExcel() {
+        const ws = XLSX.utils.json_to_sheet(reports);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Reports");
+        XLSX.writeFile(wb, "የየካ_ፅዳት_ሪፖርት.xlsx");
+    }
+</script>
+
+</body>
+</html>
